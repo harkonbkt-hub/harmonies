@@ -716,15 +716,33 @@ async function callGasBridge<T extends Record<string, unknown>>(
       }
 
       if (!resp.ok || data.ok === false) {
-        const errMsg = String(
+        const rawErrMsg = String(
           data.error || `Gagal menjalankan perintah GAS (${resp.status}).`
         );
+        if (rawErrMsg.toLowerCase().includes('unauthorized gas secret')) {
+          const hasEnvSecret = Boolean((process.env.GAS_SHARED_SECRET || '').trim());
+          const friendlySecretMsg = hasEnvSecret
+            ? 'GAS_SHARED_SECRET tidak cocok dengan secret pada Web App Google Apps Script. Samakan nilai GAS_SHARED_SECRET di Variables and Secrets dengan DEFAULT_SHARED_SECRET / SIPEKA_GAS_SECRET pada Apps Script Anda.'
+            : 'GAS_SHARED_SECRET belum diatur di server/Worker. Tambahkan GAS_SHARED_SECRET di Settings → Variables and Secrets (Cloudflare) atau Secrets (AI Studio) sesuai DEFAULT_SHARED_SECRET / SIPEKA_GAS_SECRET pada Apps Script Anda.';
+          throw new GoogleWorkspaceError(
+            'GAS_UNAUTHORIZED_SECRET',
+            friendlySecretMsg,
+            502
+          );
+        }
         const isTransientStatus = resp.status === 429 || resp.status >= 500;
-        const execErr = new GoogleWorkspaceError('GAS_EXECUTION_ERROR', errMsg, 502);
+        const execErr = new GoogleWorkspaceError('GAS_EXECUTION_ERROR', rawErrMsg, 502);
         if (isTransientStatus && attempt < maxAttempts) {
           lastErr = execErr;
           await sleepMs(450 * attempt);
           continue;
+        }
+        if (!isTransientStatus) {
+          throw new GoogleWorkspaceError(
+            'GAS_EXECUTION_NON_RETRYABLE',
+            rawErrMsg,
+            502
+          );
         }
         throw execErr;
       }
@@ -735,7 +753,9 @@ async function callGasBridge<T extends Record<string, unknown>>(
         err instanceof GoogleWorkspaceError &&
         (err.code === 'GAS_REDIRECT_ERROR' ||
           err.code === 'GAS_NOT_CONNECTED' ||
-          err.code === 'INVALID_GAS_URL')
+          err.code === 'INVALID_GAS_URL' ||
+          err.code === 'GAS_UNAUTHORIZED_SECRET' ||
+          err.code === 'GAS_EXECUTION_NON_RETRYABLE')
       ) {
         throw err;
       }
