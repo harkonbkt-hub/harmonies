@@ -400,23 +400,23 @@ export function createApiRouter(): express.Router {
       if (!isBootstrapClaimed() && !hasEnvAdminPassword()) {
         const gStatus = await getGoogleConnectionStatus();
         if (gStatus.mode === 'none') {
-          res.status(400).json({
+          res.status(503).json({
             error:
-              'Spreadsheet & GAS belum terhubung. Klik "Hubungkan Spreadsheet & GAS (Sheet USER)" di bawah tombol masuk untuk mengaktifkan login dari sheet USER.',
+              'Konfigurasi Spreadsheet & GAS sistem belum aktif. Periksa pengaturan environment server.',
           });
           return;
         }
         if (!gStatus.connected) {
-          res.status(400).json({
+          res.status(503).json({
             error:
               gStatus.errorMessage ||
-              'Koneksi GAS belum berhasil membaca Spreadsheet. Periksa URL Web App GAS atau ID Spreadsheet.',
+              'Koneksi sistem ke Spreadsheet & GAS gagal terhubung. Periksa kecocokan GAS_SHARED_SECRET pada environment server.',
           });
           return;
         }
         res.status(400).json({
           error:
-            'Belum ada baris akun pada sheet USER atau USERS di Spreadsheet yang terhubung.',
+            'Belum ada baris akun pada sheet USER atau USERS di Spreadsheet database.',
         });
         return;
       }

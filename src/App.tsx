@@ -3,7 +3,6 @@ import {
   AlertCircle,
   CheckCircle2,
   ClipboardList,
-  Database,
   FilePlus2,
   FileText,
   Layers,
@@ -36,7 +35,6 @@ import type {
 } from './types/sipeka.ts';
 import { ConfirmModal, HarkonLogo, ToastBanner } from './components/CommonUI.tsx';
 import { DashboardView } from './components/DashboardView.tsx';
-import { GoogleGuidePage } from './components/GoogleGuidePage.tsx';
 import { ForcePasswordChangeView, LoginView } from './components/LoginView.tsx';
 import { LpkView } from './components/LpkView.tsx';
 import { MasterDataView } from './components/MasterDataView.tsx';
@@ -53,8 +51,7 @@ type NavTab =
   | 'rekap'
   | 'lpk'
   | 'master'
-  | 'users'
-  | 'google';
+  | 'users';
 
 export default function App() {
   const [bootstrapStatus, setBootstrapStatus] = useState<BootstrapStatus | null>(
@@ -330,12 +327,6 @@ export default function App() {
             mobileLabel: 'User',
             icon: <UsersIcon className="w-5 h-5" />,
           },
-          {
-            key: 'google',
-            label: 'Koneksi GAS',
-            mobileLabel: 'GAS',
-            icon: <Database className="w-5 h-5" />,
-          },
         ];
 
   const primaryMobileTabs =
@@ -408,11 +399,7 @@ export default function App() {
           <div className="flex items-center gap-2.5 shrink-0">
             {/* Google Drive & Sheets Connection Indicator */}
             {googleStatus && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (user.role === 'Admin') setActiveTab('google');
-                }}
+              <div
                 className={`h-8 px-2.5 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap ${
                   googleStatus.connected
                     ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
@@ -426,13 +413,13 @@ export default function App() {
                 )}
                 <span className="hidden sm:inline">
                   {googleStatus.connected
-                    ? 'Google Apps Script Aktif'
-                    : 'GAS Belum Terhubung'}
+                    ? 'Spreadsheet Terhubung'
+                    : 'Menyambung Database...'}
                 </span>
                 <span className="sm:hidden">
-                  {googleStatus.connected ? 'GAS Aktif' : 'GAS Off'}
+                  {googleStatus.connected ? 'DB Aktif' : 'Sync'}
                 </span>
-              </button>
+              </div>
             )}
 
             <button
@@ -451,31 +438,29 @@ export default function App() {
 
         {/* Main Viewport */}
         <main className="flex-1 p-4 lg:p-6 pb-24 lg:pb-8 max-w-7xl w-full mx-auto">
-          {/* Google Not Connected Banner */}
-          {googleStatus && !googleStatus.connected && activeTab !== 'google' && (
+          {/* Database Reconnect Banner if connection temporarily fails */}
+          {googleStatus && !googleStatus.connected && (
             <div className="mb-5 bg-white border border-amber-300 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print">
               <div className="flex items-start gap-3">
                 <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
                 <div className="text-xs">
                   <div className="font-bold text-[#0B1F3A] text-sm">
-                    Koneksi Google Apps Script (GAS) Belum Terhubung
+                    Sambungan Database Spreadsheet Sedang Menyesuaikan
                   </div>
                   <p className="text-slate-600 mt-0.5 leading-relaxed">
-                    {user.role === 'Admin'
-                      ? 'Silakan salin script GAS otomatis dari menu Koneksi GAS, deploy sebagai Web App di script.google.com, lalu hubungkan URL (/exec) agar HARMONI terhubung ke harmoni_data.'
-                      : 'Koneksi Google Apps Script (GAS) belum diaktifkan oleh Administrator. Hubungi Admin untuk mengaktifkan integrasi.'}
+                    {googleStatus.errorMessage ||
+                      'Sistem sedang menyambungkan otomatis ke Spreadsheet dan GAS.'}
                   </p>
                 </div>
               </div>
-              {user.role === 'Admin' && (
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('google')}
-                  className="h-10 px-4 rounded-lg bg-[#1D4ED8] hover:bg-blue-800 text-white text-xs font-semibold whitespace-nowrap shrink-0"
-                >
-                  Buka Konfigurasi GAS
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={loadWorkspaceData}
+                disabled={loadingData}
+                className="h-10 px-4 rounded-lg bg-[#1D4ED8] hover:bg-blue-800 text-white text-xs font-semibold whitespace-nowrap shrink-0 disabled:opacity-60"
+              >
+                {loadingData ? 'Menyambungkan...' : 'Segarkan Koneksi'}
+              </button>
             </div>
           )}
 
@@ -545,18 +530,6 @@ export default function App() {
           {activeTab === 'users' && user.role === 'Admin' && (
             <UserManagementView timList={masters.tim} onNotify={notify} />
           )}
-
-          {activeTab === 'google' && user.role === 'Admin' && (
-            <GoogleGuidePage
-              role={user.role}
-              status={googleStatus}
-              onStatusUpdated={(s) => {
-                setGoogleStatus(s);
-                if (s.connected) loadWorkspaceData();
-              }}
-              onNotify={notify}
-            />
-          )}
         </main>
       </div>
 
@@ -596,8 +569,7 @@ export default function App() {
               className={`flex flex-col items-center justify-center min-h-[44px] text-[11px] font-medium ${
                 activeTab === 'lpk' ||
                 activeTab === 'master' ||
-                activeTab === 'users' ||
-                activeTab === 'google'
+                activeTab === 'users'
                   ? 'text-[#1D4ED8] font-bold'
                   : 'text-slate-500'
               }`}
@@ -672,17 +644,6 @@ export default function App() {
             >
               <UsersIcon className="w-5 h-5 text-blue-700" />
               Manajemen User &amp; Log
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('google');
-                setMobileMoreOpen(false);
-              }}
-              className="w-full h-12 px-4 rounded-xl bg-slate-50 hover:bg-slate-100 flex items-center gap-3 text-sm font-semibold text-[#0B1F3A]"
-            >
-              <Database className="w-5 h-5 text-blue-700" />
-              Koneksi Google Apps Script (GAS)
             </button>
             <button
               type="button"

@@ -202,23 +202,32 @@ function ensureBootStateInitialized(): void {
   const persistedOnBoot = loadPersistedGasConfig();
   const envUrl = (process.env.GAS_WEBAPP_URL || '').trim();
   const envSecret = (process.env.GAS_SHARED_SECRET || '').trim();
+  const envSheetId = (process.env.GOOGLE_SPREADSHEET_ID || '').trim();
   const secret = getOrInitRuntimeSecret(envSecret || persistedOnBoot?.secret);
 
-  if (envUrl && envSecret) {
-    gasBridgeState = { url: envUrl, secret: envSecret };
-  } else if (persistedOnBoot) {
-    gasBridgeState = { url: persistedOnBoot.url, secret: persistedOnBoot.secret };
-  } else if (DEFAULT_GAS_WEBAPP_URL && !isExplicitlyDisconnected()) {
+  const effectiveUrl = envUrl || persistedOnBoot?.url || DEFAULT_GAS_WEBAPP_URL;
+  const effectiveSecret = envSecret || persistedOnBoot?.secret || secret;
+
+  if (effectiveUrl && (!isExplicitlyDisconnected() || envUrl)) {
     gasBridgeState = {
-      url: DEFAULT_GAS_WEBAPP_URL,
-      secret: envSecret || secret,
+      url: effectiveUrl,
+      secret: effectiveSecret,
     };
   } else {
     gasBridgeState = null;
   }
 
-  pinnedSpreadsheetId =
+  let resolvedSheetId =
     persistedOnBoot?.pinnedSpreadsheetId || DEFAULT_SPREADSHEET_ID || null;
+  if (envSheetId) {
+    try {
+      resolvedSheetId = extractSpreadsheetId(envSheetId) || resolvedSheetId;
+    } catch {
+      // keep default
+    }
+  }
+
+  pinnedSpreadsheetId = resolvedSheetId;
   activeSpreadsheetId = gasBridgeState ? pinnedSpreadsheetId : null;
   activeSpreadsheetUrl = activeSpreadsheetId
     ? `https://docs.google.com/spreadsheets/d/${activeSpreadsheetId}`
@@ -232,24 +241,38 @@ export function syncGasConfigFromEnv(): void {
   const envSecret = (process.env.GAS_SHARED_SECRET || '').trim();
   const envSheetId = (process.env.GOOGLE_SPREADSHEET_ID || '').trim();
 
-  if (envSheetId && !pinnedSpreadsheetId) {
+  if (envSheetId) {
     try {
-      pinnedSpreadsheetId = extractSpreadsheetId(envSheetId);
+      const extracted = extractSpreadsheetId(envSheetId);
+      if (extracted && extracted !== pinnedSpreadsheetId) {
+        pinnedSpreadsheetId = extracted;
+        activeSpreadsheetId = gasBridgeState ? pinnedSpreadsheetId : null;
+        activeSpreadsheetUrl = activeSpreadsheetId
+          ? `https://docs.google.com/spreadsheets/d/${activeSpreadsheetId}`
+          : null;
+        schemaVerified = false;
+      }
     } catch {
       // ignore invalid env id
     }
   }
 
-  if (envUrl && envSecret) {
-    if (!gasBridgeState || gasBridgeState.url !== envUrl || gasBridgeState.secret !== envSecret) {
-      gasBridgeState = { url: envUrl, secret: envSecret };
+  const targetUrl = envUrl || gasBridgeState?.url || DEFAULT_GAS_WEBAPP_URL;
+  const targetSecret = envSecret || gasBridgeState?.secret || getOrInitRuntimeSecret();
+
+  if (targetUrl) {
+    if (
+      !gasBridgeState ||
+      gasBridgeState.url !== targetUrl ||
+      gasBridgeState.secret !== targetSecret
+    ) {
+      gasBridgeState = { url: targetUrl, secret: targetSecret };
       activeSpreadsheetId = pinnedSpreadsheetId;
       activeSpreadsheetUrl = activeSpreadsheetId
         ? `https://docs.google.com/spreadsheets/d/${activeSpreadsheetId}`
         : null;
+      schemaVerified = false;
     }
-  } else if (envSecret && gasBridgeState && gasBridgeState.secret !== envSecret) {
-    gasBridgeState = { url: gasBridgeState.url, secret: envSecret };
   }
 }
 
@@ -629,7 +652,7 @@ async function callGasBridge<T extends Record<string, unknown>>(
   if (!gasBridgeState) {
     throw new GoogleWorkspaceError(
       'GAS_NOT_CONNECTED',
-      'Koneksi Google Apps Script (GAS) belum terhubung. Silakan pasang script GAS otomatis dan hubungkan URL Web App (/exec).',
+      'Konfigurasi koneksi Google Apps Script (GAS) pada sistem belum tersedia.',
       503
     );
   }
