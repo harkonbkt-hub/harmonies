@@ -22,8 +22,8 @@ app.get('/api/health', (_req, res) => {
 
 app.use('/api', createApiRouter());
 
-const server = app.listen(8080);
-const nodeHandler = httpServerHandler(server);
+app.listen(8080);
+const nodeHandler = httpServerHandler({ port: 8080 });
 
 export default {
   async fetch(

@@ -23,9 +23,15 @@ import {
 export type AuthSheetName = 'USER' | 'USERS';
 export type AnySheetName = SheetName | 'USER';
 
-const GAS_CONFIG_FILE = path.resolve(process.cwd(), '.harmoni-gas-config.json');
-const GAS_SECRET_FILE = path.resolve(process.cwd(), '.harmoni-gas-secret');
-const GAS_DISCONNECTED_FILE = path.resolve(process.cwd(), '.harmoni-gas-disconnected');
+function getGasConfigFile(): string {
+  return path.resolve(process.cwd(), '.harmoni-gas-config.json');
+}
+function getGasSecretFile(): string {
+  return path.resolve(process.cwd(), '.harmoni-gas-secret');
+}
+function getGasDisconnectedFile(): string {
+  return path.resolve(process.cwd(), '.harmoni-gas-disconnected');
+}
 const SCRYPT_HASH_REGEX = /^[0-9a-f]{32}:[0-9a-f]{128}$/i;
 const plaintextHashCache = new Map<string, string>();
 let activeAuthSheetName: AuthSheetName = 'USERS';
@@ -72,8 +78,9 @@ function loadOrCreateRuntimeSecret(preferredSecret?: string): string {
     return preferredSecret.trim();
   }
   try {
-    if (fs.existsSync(GAS_SECRET_FILE)) {
-      const existing = fs.readFileSync(GAS_SECRET_FILE, 'utf8').trim();
+    const secretFile = getGasSecretFile();
+    if (fs.existsSync(secretFile)) {
+      const existing = fs.readFileSync(secretFile, 'utf8').trim();
       if (existing) return existing;
     }
   } catch {
@@ -81,7 +88,7 @@ function loadOrCreateRuntimeSecret(preferredSecret?: string): string {
   }
   const generated = crypto.randomBytes(16).toString('hex');
   try {
-    fs.writeFileSync(GAS_SECRET_FILE, generated, { mode: 0o600 });
+    fs.writeFileSync(getGasSecretFile(), generated, { mode: 0o600 });
   } catch {
     // non-fatal if filesystem is read-only
   }
@@ -90,8 +97,9 @@ function loadOrCreateRuntimeSecret(preferredSecret?: string): string {
 
 function loadPersistedGasConfig(): PersistedGasConfig | null {
   try {
-    if (!fs.existsSync(GAS_CONFIG_FILE)) return null;
-    const raw = fs.readFileSync(GAS_CONFIG_FILE, 'utf8');
+    const configFile = getGasConfigFile();
+    if (!fs.existsSync(configFile)) return null;
+    const raw = fs.readFileSync(configFile, 'utf8');
     const parsed = JSON.parse(raw) as Partial<PersistedGasConfig>;
     if (!parsed.url || !parsed.secret) return null;
     return {
@@ -114,7 +122,7 @@ function savePersistedGasConfig(): void {
       secret: gasBridgeState.secret,
       pinnedSpreadsheetId,
     };
-    fs.writeFileSync(GAS_CONFIG_FILE, JSON.stringify(payload, null, 2), {
+    fs.writeFileSync(getGasConfigFile(), JSON.stringify(payload, null, 2), {
       mode: 0o600,
     });
   } catch {
@@ -124,7 +132,7 @@ function savePersistedGasConfig(): void {
 
 function isExplicitlyDisconnected(): boolean {
   try {
-    return fs.existsSync(GAS_DISCONNECTED_FILE);
+    return fs.existsSync(getGasDisconnectedFile());
   } catch {
     return false;
   }
@@ -132,7 +140,7 @@ function isExplicitlyDisconnected(): boolean {
 
 function markExplicitlyDisconnected(): void {
   try {
-    fs.writeFileSync(GAS_DISCONNECTED_FILE, new Date().toISOString(), { mode: 0o600 });
+    fs.writeFileSync(getGasDisconnectedFile(), new Date().toISOString(), { mode: 0o600 });
   } catch {
     // Non-fatal
   }
@@ -140,8 +148,9 @@ function markExplicitlyDisconnected(): void {
 
 function clearDisconnectedMarker(): void {
   try {
-    if (fs.existsSync(GAS_DISCONNECTED_FILE)) {
-      fs.unlinkSync(GAS_DISCONNECTED_FILE);
+    const marker = getGasDisconnectedFile();
+    if (fs.existsSync(marker)) {
+      fs.unlinkSync(marker);
     }
   } catch {
     // Non-fatal
@@ -150,8 +159,9 @@ function clearDisconnectedMarker(): void {
 
 function removePersistedGasConfig(): void {
   try {
-    if (fs.existsSync(GAS_CONFIG_FILE)) {
-      fs.unlinkSync(GAS_CONFIG_FILE);
+    const configFile = getGasConfigFile();
+    if (fs.existsSync(configFile)) {
+      fs.unlinkSync(configFile);
     }
   } catch {
     // Non-fatal
@@ -162,36 +172,12 @@ export function clearPersistedGasConfigOnly(): void {
   removePersistedGasConfig();
 }
 
-const persistedOnBoot = loadPersistedGasConfig();
-
-const runtimeGasSecret = loadOrCreateRuntimeSecret(
-  (process.env.GAS_SHARED_SECRET || '').trim() || persistedOnBoot?.secret
-);
-
-let gasBridgeState: { url: string; secret: string } | null = (() => {
-  const envUrl = (process.env.GAS_WEBAPP_URL || '').trim();
-  const envSecret = (process.env.GAS_SHARED_SECRET || '').trim();
-  if (envUrl && envSecret) {
-    return { url: envUrl, secret: envSecret };
-  }
-  if (persistedOnBoot) {
-    return { url: persistedOnBoot.url, secret: persistedOnBoot.secret };
-  }
-  if (DEFAULT_GAS_WEBAPP_URL && !isExplicitlyDisconnected()) {
-    return {
-      url: DEFAULT_GAS_WEBAPP_URL,
-      secret: envSecret || runtimeGasSecret,
-    };
-  }
-  return null;
-})();
-
-let pinnedSpreadsheetId: string | null =
-  persistedOnBoot?.pinnedSpreadsheetId || DEFAULT_SPREADSHEET_ID || null;
-let activeSpreadsheetId: string | null = gasBridgeState ? pinnedSpreadsheetId : null;
-let activeSpreadsheetUrl: string | null = activeSpreadsheetId
-  ? `https://docs.google.com/spreadsheets/d/${activeSpreadsheetId}`
-  : null;
+let bootStateInitialized = false;
+let runtimeGasSecretCache: string | null = null;
+let gasBridgeState: { url: string; secret: string } | null = null;
+let pinnedSpreadsheetId: string | null = null;
+let activeSpreadsheetId: string | null = null;
+let activeSpreadsheetUrl: string | null = null;
 let schemaVerified = false;
 let missingSheetsCache: string[] = [...SHEET_NAMES];
 let lastCheckedAt: string | null = null;
@@ -199,7 +185,48 @@ let lastErrorMessage: string | null = null;
 let dbInitPromise: Promise<void> | null = null;
 let hasRuntimeGasOverride = false;
 
+function getOrInitRuntimeSecret(preferredSecret?: string): string {
+  if (preferredSecret && preferredSecret.trim()) {
+    runtimeGasSecretCache = preferredSecret.trim();
+    return runtimeGasSecretCache;
+  }
+  if (runtimeGasSecretCache) return runtimeGasSecretCache;
+  runtimeGasSecretCache = loadOrCreateRuntimeSecret();
+  return runtimeGasSecretCache;
+}
+
+function ensureBootStateInitialized(): void {
+  if (bootStateInitialized) return;
+  bootStateInitialized = true;
+
+  const persistedOnBoot = loadPersistedGasConfig();
+  const envUrl = (process.env.GAS_WEBAPP_URL || '').trim();
+  const envSecret = (process.env.GAS_SHARED_SECRET || '').trim();
+  const secret = getOrInitRuntimeSecret(envSecret || persistedOnBoot?.secret);
+
+  if (envUrl && envSecret) {
+    gasBridgeState = { url: envUrl, secret: envSecret };
+  } else if (persistedOnBoot) {
+    gasBridgeState = { url: persistedOnBoot.url, secret: persistedOnBoot.secret };
+  } else if (DEFAULT_GAS_WEBAPP_URL && !isExplicitlyDisconnected()) {
+    gasBridgeState = {
+      url: DEFAULT_GAS_WEBAPP_URL,
+      secret: envSecret || secret,
+    };
+  } else {
+    gasBridgeState = null;
+  }
+
+  pinnedSpreadsheetId =
+    persistedOnBoot?.pinnedSpreadsheetId || DEFAULT_SPREADSHEET_ID || null;
+  activeSpreadsheetId = gasBridgeState ? pinnedSpreadsheetId : null;
+  activeSpreadsheetUrl = activeSpreadsheetId
+    ? `https://docs.google.com/spreadsheets/d/${activeSpreadsheetId}`
+    : null;
+}
+
 export function syncGasConfigFromEnv(): void {
+  ensureBootStateInitialized();
   if (hasRuntimeGasOverride || isExplicitlyDisconnected()) return;
   const envUrl = (process.env.GAS_WEBAPP_URL || '').trim();
   const envSecret = (process.env.GAS_SHARED_SECRET || '').trim();
@@ -227,6 +254,7 @@ export function syncGasConfigFromEnv(): void {
 }
 
 export function hasGasBridgeConfigured(): boolean {
+  ensureBootStateInitialized();
   return Boolean(gasBridgeState?.url);
 }
 
@@ -250,7 +278,8 @@ export class GoogleWorkspaceError extends Error {
 }
 
 export function getGasBridgeSecret(): string {
-  return gasBridgeState?.secret || runtimeGasSecret;
+  ensureBootStateInitialized();
+  return gasBridgeState?.secret || getOrInitRuntimeSecret();
 }
 
 export function getActiveAuthSheetInfo(): {
@@ -487,10 +516,12 @@ export function extractSpreadsheetId(rawInput: string): string {
 }
 
 export function getPinnedSpreadsheetId(): string | null {
+  ensureBootStateInitialized();
   return pinnedSpreadsheetId;
 }
 
 export function setPinnedSpreadsheetId(rawInput: string | null): string | null {
+  ensureBootStateInitialized();
   const cleaned = rawInput ? extractSpreadsheetId(rawInput) : '';
   pinnedSpreadsheetId = cleaned || null;
   activeSpreadsheetId = pinnedSpreadsheetId;
@@ -549,12 +580,16 @@ export function validateGasWebAppUrl(rawUrl: string): string {
 }
 
 export function setGasBridgeConfig(rawUrl: string, secret?: string): void {
+  ensureBootStateInitialized();
   const safeUrl = validateGasWebAppUrl(rawUrl);
   hasRuntimeGasOverride = true;
   clearDisconnectedMarker();
   gasBridgeState = {
     url: safeUrl,
-    secret: (secret || '').trim() || (process.env.GAS_SHARED_SECRET || '').trim() || runtimeGasSecret,
+    secret:
+      (secret || '').trim() ||
+      (process.env.GAS_SHARED_SECRET || '').trim() ||
+      getOrInitRuntimeSecret(),
   };
   activeSpreadsheetId = null;
   activeSpreadsheetUrl = null;
@@ -567,6 +602,7 @@ export function setGasBridgeConfig(rawUrl: string, secret?: string): void {
 }
 
 export function resetAllConnections(): void {
+  ensureBootStateInitialized();
   hasRuntimeGasOverride = true;
   markExplicitlyDisconnected();
   gasBridgeState = null;
@@ -589,6 +625,7 @@ async function sleepMs(ms: number): Promise<void> {
 async function callGasBridge<T extends Record<string, unknown>>(
   payload: Record<string, unknown>
 ): Promise<T> {
+  ensureBootStateInitialized();
   if (!gasBridgeState) {
     throw new GoogleWorkspaceError(
       'GAS_NOT_CONNECTED',
@@ -707,6 +744,7 @@ async function callGasBridge<T extends Record<string, unknown>>(
 }
 
 export async function getGoogleConnectionStatus(): Promise<GoogleConnectionStatus> {
+  ensureBootStateInitialized();
   const mode: GoogleConnectionStatus['mode'] = gasBridgeState?.url ? 'gas' : 'none';
   return {
     connected: mode === 'gas' && Boolean(activeSpreadsheetId) && schemaVerified,
@@ -730,6 +768,7 @@ export async function getGoogleConnectionStatus(): Promise<GoogleConnectionStatu
 export async function recreateFreshDatabase(
   actorUsername = 'ADMIN'
 ): Promise<string> {
+  ensureBootStateInitialized();
   pinnedSpreadsheetId = null;
   activeSpreadsheetId = null;
   activeSpreadsheetUrl = null;
@@ -744,6 +783,7 @@ export async function ensureDatabase(
   _actorUsername = 'SYSTEM',
   options?: { forceNew?: boolean }
 ): Promise<string> {
+  ensureBootStateInitialized();
   const forceNew = Boolean(options?.forceNew);
   if (!forceNew && schemaVerified && activeSpreadsheetId) {
     return activeSpreadsheetId;
