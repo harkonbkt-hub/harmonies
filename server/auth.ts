@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import type { Role } from '../src/types/sipeka.ts';
+import { DEFAULT_GAS_SHARED_SECRET } from './schema.ts';
 
 export interface StoredUserRecord {
   idUser: string;
@@ -53,7 +54,9 @@ function getSessionSecret(): string {
     runtimeSessionSecretOverride || (process.env.SESSION_SECRET || '').trim();
   if (envSecret) return envSecret;
   const gasSecret =
-    runtimeGasSecretFallback || (process.env.GAS_SHARED_SECRET || '').trim();
+    runtimeGasSecretFallback ||
+    (process.env.GAS_SHARED_SECRET || '').trim() ||
+    DEFAULT_GAS_SHARED_SECRET;
   if (gasSecret) {
     return crypto
       .createHash('sha256')

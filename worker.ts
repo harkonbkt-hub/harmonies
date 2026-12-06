@@ -4,6 +4,11 @@ import express from 'express';
 import { initUsersFromEnvIfPresent, setRuntimeAuthSecrets } from './server/auth.ts';
 import { syncGasConfigFromEnv } from './server/googleWorkspace.ts';
 import { createApiRouter } from './server/routes.ts';
+import {
+  DEFAULT_GAS_SHARED_SECRET,
+  DEFAULT_GAS_WEBAPP_URL,
+  DEFAULT_SPREADSHEET_ID,
+} from './server/schema.ts';
 
 let lastFetchEnvKeys: string[] = [];
 let lastResolvedFlags = {
@@ -177,21 +182,47 @@ export default {
     }
 
     lastResolvedFlags = {
-      GAS_SHARED_SECRET: Boolean(resolvedGasSecret || (process.env.GAS_SHARED_SECRET || '').trim()),
-      GAS_WEBAPP_URL: Boolean(resolvedGasUrl || (process.env.GAS_WEBAPP_URL || '').trim()),
-      GOOGLE_SPREADSHEET_ID: Boolean(resolvedSheetId || (process.env.GOOGLE_SPREADSHEET_ID || '').trim()),
-      SESSION_SECRET: Boolean(resolvedSessionSecret || (process.env.SESSION_SECRET || '').trim()),
+      GAS_SHARED_SECRET: Boolean(
+        resolvedGasSecret ||
+        (process.env.GAS_SHARED_SECRET || '').trim() ||
+        DEFAULT_GAS_SHARED_SECRET
+      ),
+      GAS_WEBAPP_URL: Boolean(
+        resolvedGasUrl ||
+        (process.env.GAS_WEBAPP_URL || '').trim() ||
+        DEFAULT_GAS_WEBAPP_URL
+      ),
+      GOOGLE_SPREADSHEET_ID: Boolean(
+        resolvedSheetId ||
+        (process.env.GOOGLE_SPREADSHEET_ID || '').trim() ||
+        DEFAULT_SPREADSHEET_ID
+      ),
+      SESSION_SECRET: Boolean(
+        resolvedSessionSecret ||
+        (process.env.SESSION_SECRET || '').trim() ||
+        DEFAULT_GAS_SHARED_SECRET
+      ),
     };
 
     initUsersFromEnvIfPresent();
     setRuntimeAuthSecrets({
       sessionSecret: resolvedSessionSecret || process.env.SESSION_SECRET,
-      gasSecret: resolvedGasSecret || process.env.GAS_SHARED_SECRET,
+      gasSecret:
+        resolvedGasSecret ||
+        process.env.GAS_SHARED_SECRET ||
+        DEFAULT_GAS_SHARED_SECRET,
     });
     syncGasConfigFromEnv({
-      gasUrl: resolvedGasUrl || process.env.GAS_WEBAPP_URL,
-      gasSecret: resolvedGasSecret || process.env.GAS_SHARED_SECRET,
-      spreadsheetId: resolvedSheetId || process.env.GOOGLE_SPREADSHEET_ID,
+      gasUrl:
+        resolvedGasUrl || process.env.GAS_WEBAPP_URL || DEFAULT_GAS_WEBAPP_URL,
+      gasSecret:
+        resolvedGasSecret ||
+        process.env.GAS_SHARED_SECRET ||
+        DEFAULT_GAS_SHARED_SECRET,
+      spreadsheetId:
+        resolvedSheetId ||
+        process.env.GOOGLE_SPREADSHEET_ID ||
+        DEFAULT_SPREADSHEET_ID,
     });
 
     const url = new URL(request.url);

@@ -26,7 +26,12 @@ export const DEFAULT_SPREADSHEET_ID = extractGoogleId(
 
 export const DEFAULT_GAS_WEBAPP_URL = (
   process.env.GAS_WEBAPP_URL ||
-  'https://script.google.com/macros/s/AKfycbwa7ZtDorYkV84fz6D0YWsV235umId_ZWcFZ6h4Fx9MZoYGOk0m1t5UnDsSPxa9pqPkYA/exec'
+  'https://script.google.com/macros/s/AKfycbwxbOgQ_-ZhliE8kIcUJDTyyuaTHLo179LjutrRu6P1IyJHLp_6bsITMLVLfp3zfNLIgA/exec'
+).trim();
+
+export const DEFAULT_GAS_SHARED_SECRET = (
+  process.env.GAS_SHARED_SECRET ||
+  '7b6ee68ffaf987a3996532c660e14270'
 ).trim();
 
 export const SHEET_NAMES = [

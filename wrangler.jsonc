@@ -5,6 +5,10 @@
   "compatibility_date": "2026-03-01",
   "compatibility_flags": ["nodejs_compat", "nodejs_compat_populate_process_env"],
   "keep_vars": true,
+  "vars": {
+    "GAS_WEBAPP_URL": "https://script.google.com/macros/s/AKfycbwxbOgQ_-ZhliE8kIcUJDTyyuaTHLo179LjutrRu6P1IyJHLp_6bsITMLVLfp3zfNLIgA/exec",
+    "GOOGLE_SPREADSHEET_ID": "1inPMU8qnkhJ-CD0dbOxNoYyO3BQzpa4a55AdTXgOgrA"
+  },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

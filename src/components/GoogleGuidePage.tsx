@@ -656,7 +656,7 @@ export function GoogleGuidePage({
           <div>
             GAS_WEBAPP_URL=
             {gasData?.defaultGasUrl ||
-              'https://script.google.com/macros/s/AKfycbwa7ZtDorYkV84fz6D0YWsV235umId_ZWcFZ6h4Fx9MZoYGOk0m1t5UnDsSPxa9pqPkYA/exec'}
+              'https://script.google.com/macros/s/AKfycbwxbOgQ_-ZhliE8kIcUJDTyyuaTHLo179LjutrRu6P1IyJHLp_6bsITMLVLfp3zfNLIgA/exec'}
           </div>
           <div>GAS_SHARED_SECRET=SecretGASAnda</div>
           <div>

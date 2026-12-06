@@ -9,6 +9,7 @@ import {
   type StoredUserRecord,
 } from './auth.ts';
 import {
+  DEFAULT_GAS_SHARED_SECRET,
   DEFAULT_GAS_WEBAPP_URL,
   DEFAULT_SPREADSHEET_ID,
   nowIso,
@@ -187,8 +188,9 @@ let hasRuntimeGasOverride = false;
 let envSecretProvided = false;
 
 function getOrInitRuntimeSecret(preferredSecret?: string): string {
-  if (preferredSecret && preferredSecret.trim()) {
-    runtimeGasSecretCache = preferredSecret.trim();
+  const candidate = (preferredSecret || DEFAULT_GAS_SHARED_SECRET || '').trim();
+  if (candidate) {
+    runtimeGasSecretCache = candidate;
     return runtimeGasSecretCache;
   }
   if (runtimeGasSecretCache) return runtimeGasSecretCache;
@@ -204,10 +206,13 @@ function ensureBootStateInitialized(): void {
   const envUrl = (process.env.GAS_WEBAPP_URL || '').trim();
   const envSecret = (process.env.GAS_SHARED_SECRET || '').trim();
   const envSheetId = (process.env.GOOGLE_SPREADSHEET_ID || '').trim();
-  const secret = getOrInitRuntimeSecret(envSecret || persistedOnBoot?.secret);
+  const secret = getOrInitRuntimeSecret(
+    envSecret || persistedOnBoot?.secret || DEFAULT_GAS_SHARED_SECRET
+  );
 
   const effectiveUrl = envUrl || persistedOnBoot?.url || DEFAULT_GAS_WEBAPP_URL;
-  const effectiveSecret = envSecret || persistedOnBoot?.secret || secret;
+  const effectiveSecret =
+    envSecret || persistedOnBoot?.secret || secret || DEFAULT_GAS_SHARED_SECRET;
 
   if (effectiveUrl && (!isExplicitlyDisconnected() || envUrl)) {
     gasBridgeState = {
@@ -276,7 +281,8 @@ export function syncGasConfigFromEnv(overrides?: {
   }
 
   const targetUrl = envUrl || gasBridgeState?.url || DEFAULT_GAS_WEBAPP_URL;
-  const targetSecret = envSecret || gasBridgeState?.secret || getOrInitRuntimeSecret();
+  const targetSecret =
+    envSecret || gasBridgeState?.secret || DEFAULT_GAS_SHARED_SECRET || getOrInitRuntimeSecret();
 
   if (targetUrl) {
     if (
