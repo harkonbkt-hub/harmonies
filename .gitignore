@@ -1,0 +1,11 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+.harmoni-gas-config.json
+.harmoni-gas-secret
+.harmoni-gas-disconnected

@@ -1,0 +1,6 @@
+{
+  "name": "SIPEKA - HARKON Work Order Management",
+  "description": "Sistem Informasi Pemeliharaan Konstruksi (SIPEKA) untuk monitoring pekerjaan lapangan, dokumentasi foto, material, dan rekapitulasi realisasi HARKON berbasis Google Spreadsheet & Google Drive.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
