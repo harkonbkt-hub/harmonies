@@ -326,35 +326,31 @@ export function WorkOrderForm({
         });
       }
 
-      const fd = new FormData();
-      fd.append('clientRequestId', requestId);
-      fd.append('idTim', user.role === 'Users' ? user.idTim : idTim);
-      fd.append('hari', hari);
-      fd.append('tanggal', tanggal);
-      fd.append('nomorWo', nomorWo.trim());
-      fd.append('judulWorkOrder', judulWorkOrder.trim());
-      fd.append('idUlp', idUlp);
-      fd.append('idPenyulang', idPenyulang);
-      fd.append('lokasi', lokasi.trim());
-      fd.append('jenisPekerjaan', jenisPekerjaan);
-      fd.append('keterangan', keterangan.trim());
-      fd.append('status', status);
-      fd.append('pekerjaan', JSON.stringify(pekerjaanPayload));
-      fd.append(
-        'material',
-        JSON.stringify(
-          selectedMaterial.map((m) => ({
-            idMaterial: m.id,
-            volume: m.volume,
-          }))
-        )
-      );
+      const payload = {
+        clientRequestId: requestId,
+        idTim: user.role === 'Users' ? user.idTim : idTim,
+        hari,
+        tanggal,
+        nomorWo: nomorWo.trim(),
+        judulWorkOrder: judulWorkOrder.trim(),
+        idUlp,
+        idPenyulang,
+        lokasi: lokasi.trim(),
+        jenisPekerjaan,
+        keterangan: keterangan.trim(),
+        status,
+        pekerjaan: pekerjaanPayload,
+        material: selectedMaterial.map((m) => ({
+          idMaterial: m.id,
+          volume: m.volume,
+        })),
+      };
 
       const resp = await apiFetch<{ nomorWo: string; message: string }>(
         '/api/work-orders',
         {
           method: 'POST',
-          body: fd,
+          body: JSON.stringify(payload),
         }
       );
 

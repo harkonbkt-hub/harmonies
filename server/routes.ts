@@ -1,6 +1,5 @@
 import crypto from 'node:crypto';
 import express, { type Request, type Response } from 'express';
-import multer from 'multer';
 import type {
   AuthUser,
   DashboardSummary,
@@ -62,8 +61,6 @@ import {
 } from './googleWorkspace.ts';
 import { generateGoogleAppsScriptCode } from './gasGenerator.ts';
 import { nowIso } from './schema.ts';
-
-const upload = multer();
 
 // Idempotency cache for preventing duplicate Work Order submits on rapid clicks
 const recentRequestCache = new Map<
@@ -1880,7 +1877,6 @@ export function createApiRouter(): express.Router {
     '/work-orders',
     requireAuth,
     requireRole('Users', 'Admin'),
-    upload.none(),
     async (req: AuthenticatedRequest, res: Response) => {
       try {
         cleanRecentRequestCache();
@@ -1927,8 +1923,16 @@ export function createApiRouter(): express.Router {
         }> = [];
         let materialInput: Array<{ idMaterial: string; volume: number }> = [];
         try {
-          pekerjaanInput = body.pekerjaan ? JSON.parse(body.pekerjaan) : [];
-          materialInput = body.material ? JSON.parse(body.material) : [];
+          pekerjaanInput = Array.isArray(body.pekerjaan)
+            ? body.pekerjaan
+            : body.pekerjaan
+              ? JSON.parse(String(body.pekerjaan))
+              : [];
+          materialInput = Array.isArray(body.material)
+            ? body.material
+            : body.material
+              ? JSON.parse(String(body.material))
+              : [];
         } catch {
           res.status(400).json({ error: 'Format rincian pekerjaan/material tidak valid.' });
           return;
@@ -2145,7 +2149,6 @@ export function createApiRouter(): express.Router {
     '/work-orders/:id/realisasi',
     requireAuth,
     requireRole('Users', 'Admin'),
-    upload.none(),
     async (req: AuthenticatedRequest, res: Response) => {
       try {
         const idWorkOrder = req.params.id;
@@ -2188,12 +2191,16 @@ export function createApiRouter(): express.Router {
         }> = [];
         let matInput: Array<{ idMaterial: string; volume: number }> = [];
         try {
-          pekInput = body.pekerjaanRealisasi
-            ? JSON.parse(body.pekerjaanRealisasi)
-            : [];
-          matInput = body.materialRealisasi
-            ? JSON.parse(body.materialRealisasi)
-            : [];
+          pekInput = Array.isArray(body.pekerjaanRealisasi)
+            ? body.pekerjaanRealisasi
+            : body.pekerjaanRealisasi
+              ? JSON.parse(String(body.pekerjaanRealisasi))
+              : [];
+          matInput = Array.isArray(body.materialRealisasi)
+            ? body.materialRealisasi
+            : body.materialRealisasi
+              ? JSON.parse(String(body.materialRealisasi))
+              : [];
         } catch {
           res.status(400).json({
             error: 'Format rincian realisasi pekerjaan/material tidak valid.',

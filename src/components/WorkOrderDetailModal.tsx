@@ -193,34 +193,30 @@ export function WorkOrderDetailModal({
     setSaveError(null);
     setSaving(true);
     try {
-      const fd = new FormData();
-      fd.append('tanggalRealisasi', tanggalRealisasi);
-      fd.append('statusPekerjaan', statusPekerjaan);
-      fd.append('keteranganRealisasi', keteranganRealisasi.trim());
-      fd.append(
-        'pekerjaanRealisasi',
-        JSON.stringify(
-          pekLines.map((p) =>
-            p.isManual
-              ? {
-                  idPekerjaan: 'MANUAL',
-                  isManual: true,
-                  namaJenisPekerjaan: p.namaJenisPekerjaan,
-                  satuan: p.satuan,
-                  volume: p.volume,
-                }
-              : { idPekerjaan: p.id, volume: p.volume }
-          )
-        )
-      );
-      fd.append(
-        'materialRealisasi',
-        JSON.stringify(matLines.map((m) => ({ idMaterial: m.id, volume: m.volume })))
-      );
+      const payload = {
+        tanggalRealisasi,
+        statusPekerjaan,
+        keteranganRealisasi: keteranganRealisasi.trim(),
+        pekerjaanRealisasi: pekLines.map((p) =>
+          p.isManual
+            ? {
+                idPekerjaan: 'MANUAL',
+                isManual: true,
+                namaJenisPekerjaan: p.namaJenisPekerjaan,
+                satuan: p.satuan,
+                volume: p.volume,
+              }
+            : { idPekerjaan: p.id, volume: p.volume }
+        ),
+        materialRealisasi: matLines.map((m) => ({
+          idMaterial: m.id,
+          volume: m.volume,
+        })),
+      };
 
       const resp = await apiFetch<{ message: string }>(
         `/api/work-orders/${encodeURIComponent(workOrder.idWorkOrder)}/realisasi`,
-        { method: 'PUT', body: fd }
+        { method: 'PUT', body: JSON.stringify(payload) }
       );
       onNotify('success', resp.message || 'Realisasi pekerjaan berhasil diperbarui.');
       await onSaved();

@@ -197,6 +197,34 @@ let missingSheetsCache: string[] = [...SHEET_NAMES];
 let lastCheckedAt: string | null = null;
 let lastErrorMessage: string | null = null;
 let dbInitPromise: Promise<void> | null = null;
+let hasRuntimeGasOverride = false;
+
+export function syncGasConfigFromEnv(): void {
+  if (hasRuntimeGasOverride || isExplicitlyDisconnected()) return;
+  const envUrl = (process.env.GAS_WEBAPP_URL || '').trim();
+  const envSecret = (process.env.GAS_SHARED_SECRET || '').trim();
+  const envSheetId = (process.env.GOOGLE_SPREADSHEET_ID || '').trim();
+
+  if (envSheetId && !pinnedSpreadsheetId) {
+    try {
+      pinnedSpreadsheetId = extractSpreadsheetId(envSheetId);
+    } catch {
+      // ignore invalid env id
+    }
+  }
+
+  if (envUrl && envSecret) {
+    if (!gasBridgeState || gasBridgeState.url !== envUrl || gasBridgeState.secret !== envSecret) {
+      gasBridgeState = { url: envUrl, secret: envSecret };
+      activeSpreadsheetId = pinnedSpreadsheetId;
+      activeSpreadsheetUrl = activeSpreadsheetId
+        ? `https://docs.google.com/spreadsheets/d/${activeSpreadsheetId}`
+        : null;
+    }
+  } else if (envSecret && gasBridgeState && gasBridgeState.secret !== envSecret) {
+    gasBridgeState = { url: gasBridgeState.url, secret: envSecret };
+  }
+}
 
 export function hasGasBridgeConfigured(): boolean {
   return Boolean(gasBridgeState?.url);
@@ -522,10 +550,11 @@ export function validateGasWebAppUrl(rawUrl: string): string {
 
 export function setGasBridgeConfig(rawUrl: string, secret?: string): void {
   const safeUrl = validateGasWebAppUrl(rawUrl);
+  hasRuntimeGasOverride = true;
   clearDisconnectedMarker();
   gasBridgeState = {
     url: safeUrl,
-    secret: (secret || '').trim() || runtimeGasSecret,
+    secret: (secret || '').trim() || (process.env.GAS_SHARED_SECRET || '').trim() || runtimeGasSecret,
   };
   activeSpreadsheetId = null;
   activeSpreadsheetUrl = null;
@@ -538,6 +567,7 @@ export function setGasBridgeConfig(rawUrl: string, secret?: string): void {
 }
 
 export function resetAllConnections(): void {
+  hasRuntimeGasOverride = true;
   markExplicitlyDisconnected();
   gasBridgeState = null;
   pinnedSpreadsheetId = null;
@@ -581,11 +611,15 @@ async function callGasBridge<T extends Record<string, unknown>>(
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
+      const timeoutSignal =
+        typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+          ? AbortSignal.timeout(25_000)
+          : undefined;
       const resp = await fetch(safeUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         redirect: 'follow',
-        signal: AbortSignal.timeout(25_000),
+        ...(timeoutSignal ? { signal: timeoutSignal } : {}),
         body: bodyJson,
       });
 

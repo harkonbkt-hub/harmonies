@@ -31,8 +31,23 @@ export interface AuthenticatedRequest extends Request {
 }
 
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000; // 8 hours
-const SESSION_SECRET =
-  process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+let fallbackRuntimeSessionSecret: string | null = null;
+
+function getSessionSecret(): string {
+  const envSecret = (process.env.SESSION_SECRET || '').trim();
+  if (envSecret) return envSecret;
+  const gasSecret = (process.env.GAS_SHARED_SECRET || '').trim();
+  if (gasSecret) {
+    return crypto
+      .createHash('sha256')
+      .update(`harmoni-session:${gasSecret}`)
+      .digest('hex');
+  }
+  if (!fallbackRuntimeSessionSecret) {
+    fallbackRuntimeSessionSecret = crypto.randomBytes(32).toString('hex');
+  }
+  return fallbackRuntimeSessionSecret;
+}
 
 const revokedJtis = new Set<string>();
 
@@ -76,8 +91,9 @@ export function signSessionToken(user: {
     exp: Date.now() + SESSION_TTL_MS,
   };
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sessionSecret = getSessionSecret();
   const sig = crypto
-    .createHmac('sha256', SESSION_SECRET)
+    .createHmac('sha256', sessionSecret)
     .update(encoded)
     .digest('base64url');
   return `${encoded}.${sig}`;
@@ -89,7 +105,7 @@ export function verifySessionToken(token: string): SessionPayload | null {
   if (parts.length !== 2) return null;
   const [encoded, sig] = parts;
   const expectedSig = crypto
-    .createHmac('sha256', SESSION_SECRET)
+    .createHmac('sha256', getSessionSecret())
     .update(encoded)
     .digest('base64url');
   const sigBuf = Buffer.from(sig);
@@ -167,6 +183,7 @@ export function requireRole(...allowedRoles: Role[]) {
 }
 
 export function initUsersFromEnvIfPresent(): void {
+  if (bootstrapClaimed || runtimeUsers.size > 0) return;
   const envAdminPass = (process.env.INITIAL_ADMIN_PASSWORD || '').trim();
   const envUserPass = (process.env.INITIAL_USER_PASSWORD || '').trim();
   if (!envAdminPass) return;
