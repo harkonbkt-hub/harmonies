@@ -1,8 +1,17 @@
 import { httpServerHandler } from 'cloudflare:node';
+import { env as cfModuleEnv } from 'cloudflare:workers';
 import express from 'express';
-import { initUsersFromEnvIfPresent } from './server/auth.ts';
+import { initUsersFromEnvIfPresent, setRuntimeAuthSecrets } from './server/auth.ts';
 import { syncGasConfigFromEnv } from './server/googleWorkspace.ts';
 import { createApiRouter } from './server/routes.ts';
+
+let lastFetchEnvKeys: string[] = [];
+let lastResolvedFlags = {
+  GAS_SHARED_SECRET: false,
+  GAS_WEBAPP_URL: false,
+  GOOGLE_SPREADSHEET_ID: false,
+  SESSION_SECRET: false,
+};
 
 interface WorkerEnv {
   ASSETS?: {
@@ -70,14 +79,26 @@ app.use(async (req, res, next) => {
 });
 
 app.get('/api/health', (_req, res) => {
+  const cfKeys =
+    cfModuleEnv && typeof cfModuleEnv === 'object' ? Object.keys(cfModuleEnv) : [];
   res.json({
     ok: true,
     service: 'HARMONI-HARKON',
+    fetchEnvKeys: lastFetchEnvKeys,
+    cfModuleEnvKeys: cfKeys,
     envConfigured: {
-      GAS_SHARED_SECRET: Boolean((process.env.GAS_SHARED_SECRET || '').trim()),
-      GAS_WEBAPP_URL: Boolean((process.env.GAS_WEBAPP_URL || '').trim()),
-      GOOGLE_SPREADSHEET_ID: Boolean((process.env.GOOGLE_SPREADSHEET_ID || '').trim()),
-      SESSION_SECRET: Boolean((process.env.SESSION_SECRET || '').trim()),
+      GAS_SHARED_SECRET:
+        lastResolvedFlags.GAS_SHARED_SECRET ||
+        Boolean((process.env.GAS_SHARED_SECRET || '').trim()),
+      GAS_WEBAPP_URL:
+        lastResolvedFlags.GAS_WEBAPP_URL ||
+        Boolean((process.env.GAS_WEBAPP_URL || '').trim()),
+      GOOGLE_SPREADSHEET_ID:
+        lastResolvedFlags.GOOGLE_SPREADSHEET_ID ||
+        Boolean((process.env.GOOGLE_SPREADSHEET_ID || '').trim()),
+      SESSION_SECRET:
+        lastResolvedFlags.SESSION_SECRET ||
+        Boolean((process.env.SESSION_SECRET || '').trim()),
     },
   });
 });
@@ -114,10 +135,22 @@ export default {
     let resolvedGasUrl: string | undefined;
     let resolvedGasSecret: string | undefined;
     let resolvedSheetId: string | undefined;
+    let resolvedSessionSecret: string | undefined;
 
+    const mergedSources: Array<Record<string, unknown>> = [];
+    if (cfModuleEnv && typeof cfModuleEnv === 'object') {
+      mergedSources.push(cfModuleEnv as Record<string, unknown>);
+    }
     if (env && typeof env === 'object') {
-      for (const [key, value] of Object.entries(env)) {
-        if (typeof value === 'string') {
+      lastFetchEnvKeys = Object.keys(env);
+      mergedSources.push(env as Record<string, unknown>);
+    } else {
+      lastFetchEnvKeys = [];
+    }
+
+    for (const source of mergedSources) {
+      for (const [key, value] of Object.entries(source)) {
+        if (typeof value === 'string' && value.trim()) {
           process.env[key] = value;
         }
       }
@@ -129,19 +162,32 @@ export default {
         'INITIAL_ADMIN_PASSWORD',
         'INITIAL_USER_PASSWORD',
       ]) {
-        if (key in env) {
-          const resolved = await resolveEnvString(env[key]);
-          if (resolved) {
-            process.env[key] = resolved;
-            if (key === 'GAS_WEBAPP_URL') resolvedGasUrl = resolved;
-            if (key === 'GAS_SHARED_SECRET') resolvedGasSecret = resolved;
-            if (key === 'GOOGLE_SPREADSHEET_ID') resolvedSheetId = resolved;
+        if (key in source) {
+          const resolved = await resolveEnvString(source[key]);
+          if (resolved && resolved.trim()) {
+            const clean = resolved.trim();
+            process.env[key] = clean;
+            if (key === 'GAS_WEBAPP_URL') resolvedGasUrl = clean;
+            if (key === 'GAS_SHARED_SECRET') resolvedGasSecret = clean;
+            if (key === 'GOOGLE_SPREADSHEET_ID') resolvedSheetId = clean;
+            if (key === 'SESSION_SECRET') resolvedSessionSecret = clean;
           }
         }
       }
     }
 
+    lastResolvedFlags = {
+      GAS_SHARED_SECRET: Boolean(resolvedGasSecret || (process.env.GAS_SHARED_SECRET || '').trim()),
+      GAS_WEBAPP_URL: Boolean(resolvedGasUrl || (process.env.GAS_WEBAPP_URL || '').trim()),
+      GOOGLE_SPREADSHEET_ID: Boolean(resolvedSheetId || (process.env.GOOGLE_SPREADSHEET_ID || '').trim()),
+      SESSION_SECRET: Boolean(resolvedSessionSecret || (process.env.SESSION_SECRET || '').trim()),
+    };
+
     initUsersFromEnvIfPresent();
+    setRuntimeAuthSecrets({
+      sessionSecret: resolvedSessionSecret || process.env.SESSION_SECRET,
+      gasSecret: resolvedGasSecret || process.env.GAS_SHARED_SECRET,
+    });
     syncGasConfigFromEnv({
       gasUrl: resolvedGasUrl || process.env.GAS_WEBAPP_URL,
       gasSecret: resolvedGasSecret || process.env.GAS_SHARED_SECRET,

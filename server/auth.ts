@@ -32,11 +32,28 @@ export interface AuthenticatedRequest extends Request {
 
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000; // 8 hours
 let fallbackRuntimeSessionSecret: string | null = null;
+let runtimeSessionSecretOverride: string | null = null;
+let runtimeGasSecretFallback: string | null = null;
+
+export function setRuntimeAuthSecrets(secrets: {
+  sessionSecret?: string;
+  gasSecret?: string;
+}): void {
+  if (secrets.sessionSecret && secrets.sessionSecret.trim()) {
+    runtimeSessionSecretOverride = secrets.sessionSecret.trim();
+    process.env.SESSION_SECRET = runtimeSessionSecretOverride;
+  }
+  if (secrets.gasSecret && secrets.gasSecret.trim()) {
+    runtimeGasSecretFallback = secrets.gasSecret.trim();
+  }
+}
 
 function getSessionSecret(): string {
-  const envSecret = (process.env.SESSION_SECRET || '').trim();
+  const envSecret =
+    runtimeSessionSecretOverride || (process.env.SESSION_SECRET || '').trim();
   if (envSecret) return envSecret;
-  const gasSecret = (process.env.GAS_SHARED_SECRET || '').trim();
+  const gasSecret =
+    runtimeGasSecretFallback || (process.env.GAS_SHARED_SECRET || '').trim();
   if (gasSecret) {
     return crypto
       .createHash('sha256')
