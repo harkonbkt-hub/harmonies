@@ -70,7 +70,16 @@ app.use(async (req, res, next) => {
 });
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, service: 'HARMONI-HARKON' });
+  res.json({
+    ok: true,
+    service: 'HARMONI-HARKON',
+    envConfigured: {
+      GAS_SHARED_SECRET: Boolean((process.env.GAS_SHARED_SECRET || '').trim()),
+      GAS_WEBAPP_URL: Boolean((process.env.GAS_WEBAPP_URL || '').trim()),
+      GOOGLE_SPREADSHEET_ID: Boolean((process.env.GOOGLE_SPREADSHEET_ID || '').trim()),
+      SESSION_SECRET: Boolean((process.env.SESSION_SECRET || '').trim()),
+    },
+  });
 });
 
 app.use('/api', createApiRouter());
