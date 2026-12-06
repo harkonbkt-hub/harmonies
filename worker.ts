@@ -78,6 +78,24 @@ app.use('/api', createApiRouter());
 app.listen(8080);
 const nodeHandler = httpServerHandler({ port: 8080 });
 
+async function resolveEnvString(val: unknown): Promise<string | null> {
+  if (typeof val === 'string') return val;
+  if (
+    val &&
+    typeof val === 'object' &&
+    'get' in val &&
+    typeof (val as { get?: unknown }).get === 'function'
+  ) {
+    try {
+      const secretVal = await (val as { get: () => Promise<string> }).get();
+      return typeof secretVal === 'string' ? secretVal : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 export default {
   async fetch(
     request: Request,
@@ -90,10 +108,29 @@ export default {
           process.env[key] = value;
         }
       }
+      for (const key of [
+        'GAS_SHARED_SECRET',
+        'GAS_WEBAPP_URL',
+        'GOOGLE_SPREADSHEET_ID',
+        'SESSION_SECRET',
+        'INITIAL_ADMIN_PASSWORD',
+        'INITIAL_USER_PASSWORD',
+      ]) {
+        if (!process.env[key] && key in env) {
+          const resolved = await resolveEnvString(env[key]);
+          if (resolved) {
+            process.env[key] = resolved;
+          }
+        }
+      }
     }
 
     initUsersFromEnvIfPresent();
-    syncGasConfigFromEnv();
+    syncGasConfigFromEnv({
+      gasUrl: process.env.GAS_WEBAPP_URL,
+      gasSecret: process.env.GAS_SHARED_SECRET,
+      spreadsheetId: process.env.GOOGLE_SPREADSHEET_ID,
+    });
 
     const url = new URL(request.url);
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {

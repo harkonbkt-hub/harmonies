@@ -184,6 +184,7 @@ let lastCheckedAt: string | null = null;
 let lastErrorMessage: string | null = null;
 let dbInitPromise: Promise<void> | null = null;
 let hasRuntimeGasOverride = false;
+let envSecretProvided = false;
 
 function getOrInitRuntimeSecret(preferredSecret?: string): string {
   if (preferredSecret && preferredSecret.trim()) {
@@ -234,12 +235,29 @@ function ensureBootStateInitialized(): void {
     : null;
 }
 
-export function syncGasConfigFromEnv(): void {
+export function syncGasConfigFromEnv(overrides?: {
+  gasUrl?: string;
+  gasSecret?: string;
+  spreadsheetId?: string;
+}): void {
+  if (overrides?.gasUrl?.trim()) {
+    process.env.GAS_WEBAPP_URL = overrides.gasUrl.trim();
+  }
+  if (overrides?.gasSecret?.trim()) {
+    process.env.GAS_SHARED_SECRET = overrides.gasSecret.trim();
+    envSecretProvided = true;
+  } else if ((process.env.GAS_SHARED_SECRET || '').trim()) {
+    envSecretProvided = true;
+  }
+  if (overrides?.spreadsheetId?.trim()) {
+    process.env.GOOGLE_SPREADSHEET_ID = overrides.spreadsheetId.trim();
+  }
+
   ensureBootStateInitialized();
   if (hasRuntimeGasOverride || isExplicitlyDisconnected()) return;
-  const envUrl = (process.env.GAS_WEBAPP_URL || '').trim();
-  const envSecret = (process.env.GAS_SHARED_SECRET || '').trim();
-  const envSheetId = (process.env.GOOGLE_SPREADSHEET_ID || '').trim();
+  const envUrl = (overrides?.gasUrl || process.env.GAS_WEBAPP_URL || '').trim();
+  const envSecret = (overrides?.gasSecret || process.env.GAS_SHARED_SECRET || '').trim();
+  const envSheetId = (overrides?.spreadsheetId || process.env.GOOGLE_SPREADSHEET_ID || '').trim();
 
   if (envSheetId) {
     try {
@@ -272,6 +290,7 @@ export function syncGasConfigFromEnv(): void {
         ? `https://docs.google.com/spreadsheets/d/${activeSpreadsheetId}`
         : null;
       schemaVerified = false;
+      lastErrorMessage = null;
     }
   }
 }
@@ -720,7 +739,8 @@ async function callGasBridge<T extends Record<string, unknown>>(
           data.error || `Gagal menjalankan perintah GAS (${resp.status}).`
         );
         if (rawErrMsg.toLowerCase().includes('unauthorized gas secret')) {
-          const hasEnvSecret = Boolean((process.env.GAS_SHARED_SECRET || '').trim());
+          const hasEnvSecret =
+            envSecretProvided || Boolean((process.env.GAS_SHARED_SECRET || '').trim());
           const friendlySecretMsg = hasEnvSecret
             ? 'GAS_SHARED_SECRET tidak cocok dengan secret pada Web App Google Apps Script. Samakan nilai GAS_SHARED_SECRET di Variables and Secrets dengan DEFAULT_SHARED_SECRET / SIPEKA_GAS_SECRET pada Apps Script Anda.'
             : 'GAS_SHARED_SECRET belum diatur di server/Worker. Tambahkan GAS_SHARED_SECRET di Settings → Variables and Secrets (Cloudflare) atau Secrets (AI Studio) sesuai DEFAULT_SHARED_SECRET / SIPEKA_GAS_SECRET pada Apps Script Anda.';
