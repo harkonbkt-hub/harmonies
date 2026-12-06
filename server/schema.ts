@@ -26,7 +26,7 @@ export const DEFAULT_SPREADSHEET_ID = extractGoogleId(
 
 export const DEFAULT_GAS_WEBAPP_URL = (
   process.env.GAS_WEBAPP_URL ||
-  'https://script.google.com/macros/s/AKfycbwEcw33BzwSPjxhq1Wo5JHQ4v9zX6lZsplF64yc5wHUbeh3fI3Sa42e7g_UqSrpI5J0-w/exec'
+  'https://script.google.com/macros/s/AKfycbwa7ZtDorYkV84fz6D0YWsV235umId_ZWcFZ6h4Fx9MZoYGOk0m1t5UnDsSPxa9pqPkYA/exec'
 ).trim();
 
 export const SHEET_NAMES = [
