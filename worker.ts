@@ -102,6 +102,10 @@ export default {
     env: WorkerEnv,
     ctx: unknown
   ): Promise<Response> {
+    let resolvedGasUrl: string | undefined;
+    let resolvedGasSecret: string | undefined;
+    let resolvedSheetId: string | undefined;
+
     if (env && typeof env === 'object') {
       for (const [key, value] of Object.entries(env)) {
         if (typeof value === 'string') {
@@ -116,10 +120,13 @@ export default {
         'INITIAL_ADMIN_PASSWORD',
         'INITIAL_USER_PASSWORD',
       ]) {
-        if (!process.env[key] && key in env) {
+        if (key in env) {
           const resolved = await resolveEnvString(env[key]);
           if (resolved) {
             process.env[key] = resolved;
+            if (key === 'GAS_WEBAPP_URL') resolvedGasUrl = resolved;
+            if (key === 'GAS_SHARED_SECRET') resolvedGasSecret = resolved;
+            if (key === 'GOOGLE_SPREADSHEET_ID') resolvedSheetId = resolved;
           }
         }
       }
@@ -127,9 +134,9 @@ export default {
 
     initUsersFromEnvIfPresent();
     syncGasConfigFromEnv({
-      gasUrl: process.env.GAS_WEBAPP_URL,
-      gasSecret: process.env.GAS_SHARED_SECRET,
-      spreadsheetId: process.env.GOOGLE_SPREADSHEET_ID,
+      gasUrl: resolvedGasUrl || process.env.GAS_WEBAPP_URL,
+      gasSecret: resolvedGasSecret || process.env.GAS_SHARED_SECRET,
+      spreadsheetId: resolvedSheetId || process.env.GOOGLE_SPREADSHEET_ID,
     });
 
     const url = new URL(request.url);
